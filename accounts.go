@@ -2,22 +2,75 @@ package mailtd
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
+	"math/big"
 	"strings"
 )
+
+const pwAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+func generateRandomPassword(n int) (string, error) {
+	var sb strings.Builder
+	sb.Grow(n)
+	maxIdx := big.NewInt(int64(len(pwAlphabet)))
+	for i := 0; i < n; i++ {
+		idx, err := rand.Int(rand.Reader, maxIdx)
+		if err != nil {
+			return "", fmt.Errorf("mailtd: generate password: %w", err)
+		}
+		sb.WriteByte(pwAlphabet[idx.Int64()])
+	}
+	return sb.String(), nil
+}
 
 // AccountsResource handles account-related API calls.
 type AccountsResource struct {
 	client *Client
 }
 
-// ListDomains returns the available public email domains.
+// ListDomains returns an assigned system/Pro domain for creating mailboxes.
 func (r *AccountsResource) ListDomains(ctx context.Context) ([]Domain, error) {
 	var wrapper struct {
 		Domains []Domain `json:"domains"`
 	}
 	err := r.client.request(ctx, "GET", "/api/domains", nil, &wrapper)
 	return wrapper.Domains, err
+}
+
+func (r *AccountsResource) resolveCreateAddress(ctx context.Context, target string) (string, error) {
+	addr := strings.TrimSpace(target)
+	if addr == "" {
+		return "", fmt.Errorf("mailtd: username or email address is required")
+	}
+	if strings.ContainsAny(addr, " \t\r\n") {
+		return "", fmt.Errorf("mailtd: invalid username or address %q: whitespace not allowed", target)
+	}
+	if strings.Contains(addr, "@") {
+		if strings.Count(addr, "@") != 1 {
+			return "", fmt.Errorf("mailtd: invalid email address %q", target)
+		}
+		local, dom, _ := strings.Cut(addr, "@")
+		if local == "" || dom == "" {
+			return "", fmt.Errorf("mailtd: invalid email address %q", target)
+		}
+		return addr, nil
+	}
+	domains, err := r.ListDomains(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(domains) == 0 {
+		return "", fmt.Errorf("mailtd: no domains available")
+	}
+	chosen := domains[0].Domain
+	for _, d := range domains {
+		if d.Default {
+			chosen = d.Domain
+			break
+		}
+	}
+	return addr + "@" + chosen, nil
 }
 
 // CreateOptions are optional parameters for creating an account.
@@ -28,22 +81,49 @@ type CreateOptions struct {
 
 // Create creates a new email account.
 //
+// address may be either a bare username (e.g. "alice", in which case a
+// system/Pro domain is automatically assigned via /api/domains) or a full
+// email address (e.g. "alice@custom.com" for a Pro custom domain).
+//
 // If opts.AuthKey is set it is sent as-is. Otherwise, if opts.Password is set
 // the SDK derives the auth_key locally via Argon2id (see DeriveAuthKey) and
-// the password never leaves the client.
+// the password never leaves the client. If neither AuthKey nor Password is
+// supplied, a random password is generated locally and returned on
+// result.Password.
 func (r *AccountsResource) Create(ctx context.Context, address string, opts *CreateOptions) (*CreateAccountResult, error) {
-	body := map[string]any{"address": address}
-	if opts != nil {
-		switch {
-		case opts.AuthKey != nil:
-			body["auth_key"] = *opts.AuthKey
-		case opts.Password != nil:
-			body["auth_key"] = DeriveAuthKey(address, *opts.Password)
-		}
+	if opts != nil && opts.AuthKey == nil && opts.Password != nil && *opts.Password == "" {
+		return nil, fmt.Errorf("mailtd: password cannot be empty (omit Password to auto-generate one)")
 	}
+
+	resolved, err := r.resolveCreateAddress(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+
+	var generatedPw string
+	body := map[string]any{"address": resolved}
+	switch {
+	case opts != nil && opts.AuthKey != nil:
+		body["auth_key"] = *opts.AuthKey
+	case opts != nil && opts.Password != nil:
+		body["auth_key"] = DeriveAuthKey(resolved, *opts.Password)
+	default:
+		generatedPw, err = generateRandomPassword(12)
+		if err != nil {
+			return nil, err
+		}
+		body["auth_key"] = DeriveAuthKey(resolved, generatedPw)
+	}
+
 	var result CreateAccountResult
-	err := r.client.request(ctx, "POST", "/api/accounts", body, &result)
-	return &result, err
+	err = r.client.request(ctx, "POST", "/api/accounts", body, &result)
+	if err != nil {
+		return nil, err
+	}
+	if generatedPw != "" {
+		result.Password = generatedPw
+	}
+	return &result, nil
 }
 
 // LoginOptions are credentials for AccountsResource.Login.

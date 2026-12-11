@@ -33,9 +33,10 @@ func main() {
 	client := mailtd.NewClient("td_...")
 	ctx := context.Background()
 
-	// Create a temporary email address
+	// Create a temporary email address (omitting @domain auto-assigns a system/Pro domain;
+	// pass nil opts to also auto-generate a random password returned in account.Password)
 	pw := "mypassword"
-	account, err := client.Accounts.Create(ctx, "test@mail.td", &mailtd.CreateOptions{
+	account, err := client.Accounts.Create(ctx, "alice", &mailtd.CreateOptions{
 		Password: &pw,
 	})
 	if err != nil {
@@ -48,7 +49,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	for _, m := range result.Data {
+	for _, m := range result.Messages {
 		fmt.Printf("%s: %s\n", m.From, m.Subject)
 	}
 }
@@ -62,7 +63,7 @@ func main() {
 
 ## Authentication
 
-All API calls require a Pro API Token (`td_...`). Pass it when creating the client:
+API calls use a Free or Pro API Token (`td_...`), created at [mail.td/pro/tokens](https://mail.td/pro/tokens). Pass it when creating the client:
 
 ```go
 client := mailtd.NewClient("td_...")
@@ -90,7 +91,7 @@ client := mailtd.NewClient("td_...", mailtd.WithHTTPClient(&http.Client{
 | `client.Webhooks` | Pro: manage webhooks |
 | `client.Tokens` | Pro: manage API tokens |
 | `client.Billing` | Pro: subscription management |
-| `client.User` | Pro: user profile and account management |
+| `client.User` | Pro: user profile, mail-auth (SPF/DKIM/DMARC) settings, and account management |
 
 ## Error Handling
 
@@ -114,7 +115,7 @@ if err != nil {
 - [API Documentation](https://docs.mail.td) — Full API reference
 - [Node.js SDK](https://www.npmjs.com/package/mailtd) — `npm install mailtd`
 - [Python SDK](https://pypi.org/project/mailtd/) — `pip install mailtd`
-- [CLI](https://github.com/mailtd/mailcx-cli) — Command-line tool
+- [CLI](https://github.com/mailtd/mailtd-cli) — Command-line tool (`brew install mailtd/tap/mailtd`)
 
 ## License
 

@@ -18,6 +18,20 @@ func (r *UserResource) GetMe(ctx context.Context) (*ProUser, error) {
 	return &result, err
 }
 
+// GetMailAuth returns the Pro email authentication (SPF/DKIM/DMARC) settings.
+func (r *UserResource) GetMailAuth(ctx context.Context) (*MailAuthSettings, error) {
+	var result MailAuthSettings
+	err := r.client.request(ctx, "GET", "/api/user/mail-auth", nil, &result)
+	return &result, err
+}
+
+// UpdateMailAuth updates the Pro email authentication (SPF/DKIM/DMARC) settings.
+func (r *UserResource) UpdateMailAuth(ctx context.Context, settings MailAuthSettings) (*MailAuthSettings, error) {
+	var result MailAuthSettings
+	err := r.client.request(ctx, "PUT", "/api/user/mail-auth", settings, &result)
+	return &result, err
+}
+
 // ListAccountsPage returns a page of accounts with cursor-based pagination.
 func (r *UserResource) ListAccountsPage(ctx context.Context, cursor string) (*AccountListResult, error) {
 	path := "/api/user/accounts"

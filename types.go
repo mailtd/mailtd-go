@@ -26,35 +26,55 @@ type AccountInfo struct {
 
 // CreateAccountResult is the response from creating an account.
 type CreateAccountResult struct {
-	ID      string `json:"id"`
-	Address string `json:"address"`
-	Token   string `json:"token"`
+	ID       string `json:"id"`
+	Address  string `json:"address"`
+	Token    string `json:"token"`
+	Password string `json:"password,omitempty"`
+}
+
+// MailAuthResults holds SPF, DKIM, and DMARC verification outcomes for Pro mailboxes.
+type MailAuthResults struct {
+	SPF            string `json:"spf"`
+	DKIM           string `json:"dkim"`
+	DMARC          string `json:"dmarc"`
+	DKIMDomain     string `json:"dkim_domain,omitempty"`
+	DKIMSelector   string `json:"dkim_selector,omitempty"`
+	FromDomain     string `json:"from_domain,omitempty"`
+	MailFromDomain string `json:"mailfrom_domain,omitempty"`
+}
+
+// MailAuthSettings represents Pro email authentication & anti-spoofing switches.
+type MailAuthSettings struct {
+	VerifyEnabled bool `json:"verify_enabled"`
+	RejectSpoofed bool `json:"reject_spoofed"`
 }
 
 // EmailSummary represents a message in a list.
 type EmailSummary struct {
-	ID          string    `json:"id"`
-	Sender      string    `json:"sender"`
-	From        string    `json:"from"`
-	Subject     string    `json:"subject"`
-	PreviewText string    `json:"preview_text"`
-	Size        int64     `json:"size"`
-	IsRead      bool      `json:"is_read"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          string           `json:"id"`
+	Sender      string           `json:"sender"`
+	From        string           `json:"from"`
+	Subject     string           `json:"subject"`
+	PreviewText string           `json:"preview_text"`
+	Size        int64            `json:"size"`
+	IsRead      bool             `json:"is_read"`
+	CreatedAt   time.Time        `json:"created_at"`
+	AuthResults *MailAuthResults `json:"auth_results,omitempty"`
 }
 
 // EmailDetail represents a full email message.
 type EmailDetail struct {
-	ID          string       `json:"id"`
-	Sender      string       `json:"sender"`
-	From        string       `json:"from"`
-	Subject     string       `json:"subject"`
-	Address     string       `json:"address"`
-	Size        int64        `json:"size"`
-	CreatedAt   time.Time    `json:"created_at"`
-	TextBody    *string      `json:"text_body"`
-	HTMLBody    *string      `json:"html_body"`
-	Attachments []Attachment `json:"attachments"`
+	ID          string           `json:"id"`
+	Sender      string           `json:"sender"`
+	From        string           `json:"from"`
+	Subject     string           `json:"subject"`
+	Address     string           `json:"address"`
+	Size        int64            `json:"size"`
+	CreatedAt   time.Time        `json:"created_at"`
+	TextBody    *string          `json:"text_body"`
+	HTMLBody    *string          `json:"html_body"`
+	Attachments []Attachment     `json:"attachments"`
+	AuthResults *MailAuthResults `json:"auth_results,omitempty"`
 }
 
 // Attachment represents an email attachment.
@@ -67,17 +87,19 @@ type Attachment struct {
 
 // ProUser represents a Pro user profile.
 type ProUser struct {
-	ID          string    `json:"id"`
-	Email       string    `json:"email"`
-	Plan        string    `json:"plan"`
-	Role        string    `json:"role"`
-	Status      string    `json:"status"`
-	MaxDomains  int       `json:"max_domains"`
-	OpsUsed     int       `json:"ops_used"`
-	OpsLimit    int       `json:"ops_limit"`
-	DomainCount int       `json:"domain_count"`
-	CreatedAt   time.Time `json:"created_at"`
-	Downgraded  bool      `json:"downgraded"`
+	ID                    string    `json:"id"`
+	Email                 string    `json:"email"`
+	Plan                  string    `json:"plan"`
+	Role                  string    `json:"role"`
+	Status                string    `json:"status"`
+	MaxDomains            int       `json:"max_domains"`
+	OpsUsed               int       `json:"ops_used"`
+	OpsLimit              int       `json:"ops_limit"`
+	DomainCount           int       `json:"domain_count"`
+	CreatedAt             time.Time `json:"created_at"`
+	Downgraded            bool      `json:"downgraded"`
+	MailAuthVerify        bool      `json:"mail_auth_verify"`
+	MailAuthRejectSpoofed bool      `json:"mail_auth_reject_spoofed"`
 }
 
 // ProDomain represents a custom domain.

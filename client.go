@@ -99,7 +99,9 @@ func (c *Client) request(ctx context.Context, method, path string, body any, res
 		return fmt.Errorf("mailtd: create request: %w", err)
 	}
 
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -149,7 +151,9 @@ func (c *Client) requestRaw(ctx context.Context, method, path string) ([]byte, e
 		return nil, fmt.Errorf("mailtd: create request: %w", err)
 	}
 
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
