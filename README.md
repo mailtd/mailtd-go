@@ -1,22 +1,62 @@
-# mailtd-go
+<p align="center">
+  <a href="https://mail.td">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://mail.td/logo-dark.svg">
+      <img src="https://mail.td/logo.svg" width="220" alt="Mail.td">
+    </picture>
+  </a>
+</p>
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/mailtd/mailtd-go/v2.svg)](https://pkg.go.dev/github.com/mailtd/mailtd-go/v2)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+<p align="center">
+  <img src="https://img.shields.io/badge/Go-1.22%2B-007D9C" alt="Go 1.22+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4C9A2A" alt="MIT License"></a>
+</p>
 
-Official Go SDK for [Mail.td](https://mail.td) — temp mail & temporary email with REST API, webhooks, and custom domains. Instant inboxes, password protected, sign in from any device.
+# Mail.td Go SDK
 
-- **Temp Mail API** — Create and manage temporary email addresses programmatically
-- **Webhooks** — Get notified in real-time when emails arrive
-- **Custom Domains** — Use your own domain for branded temporary mailboxes
-- **Password Protected** — Sign in to the same mailbox from any device
+Official Go (`>=1.22`) SDK for **[Mail.td](https://mail.td)** — a receive-only email platform for **Personal Mailboxes** and **Email Testing (Private Inboxes)**.
+
+### What you can do
+
+- **Personal Mailboxes** — create receive-only mailboxes on system or verified custom domains, list and read incoming messages (plain text, HTML, attachments), and manage webhooks and API tokens.
+- **Email Testing / Private Inboxes** — receive mail on unlimited `*@domain` addresses for QA, staging, and Go integration tests, wait for incoming emails with server-side `?wait=` long-polling, inject synthetic test emails over HTTP, and configure rules.
+- **Pure Go stdlib** — zero third-party runtime dependencies, `context.Context` support, typed structs, keyset `MessageIterator`, and automatic `429`/`503` retries for read-only requests. Writes and reads with `delete` are never replayed by the retry loop. Use `WithExactBaseURL` for a gateway that already routes a custom path to API v2.
 
 ## Installation
 
+The v3 SDK uses the Mail.td HTTP API v2. With Go 1.22 or newer, run these commands in a new directory to install the published module.
+
 ```bash
-go get github.com/mailtd/mailtd-go/v2
+go mod init example.com/mailtd-demo
+go get github.com/mailtd/mailtd-go/v3
+```
+
+This guide describes the source in this checkout. To try it before release, use `go mod init example.com/mailtd-demo` in a new directory, save the example as `main.go` and run the commands below instead of `go get`. Replace the path with the absolute path to the SDK directory containing `go.mod`.
+
+```bash
+go mod edit -replace=github.com/mailtd/mailtd-go/v3=/absolute/path/to/mailtd-go
+go mod tidy
 ```
 
 ## Quick Start
+
+### Personal Mailboxes
+
+1. Sign in to [API Tokens](https://mail.td/pro/tokens) and select your personal workspace. Create a personal API token (`personal_full`) and copy its `td_` value.
+2. Set `MAILTD_TOKEN` to that token and `MAILTD_MAILBOX_PASSWORD` to a new, strong password for the mailbox. Keep both private. In Bash, paste each value at the hidden prompt.
+
+```bash
+read -r -s -p "Mail.td API token: " MAILTD_TOKEN
+echo
+read -r -s -p "New mailbox password: " MAILTD_MAILBOX_PASSWORD
+echo
+export MAILTD_TOKEN MAILTD_MAILBOX_PASSWORD
+```
+
+3. Save the example as `main.go` and run `go run .`. Each run creates a new mailbox.
+4. Send an email from your usual email app to the printed address within 60 seconds. The program prints the first message’s subject and plain text. Mail.td only receives mail. Use a test message without sensitive information.
+
+`ListSystemDomains(ctx)` returns system domain names only. `ListAvailableDomains(ctx)` also includes your verified custom domains when Pro is active. Each result has a `Domain` field. The example uses the first available domain.
 
 ```go
 package main
@@ -25,98 +65,164 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
+	"time"
 
-	mailtd "github.com/mailtd/mailtd-go/v2"
+	mailtd "github.com/mailtd/mailtd-go/v3"
 )
 
 func main() {
-	client := mailtd.NewClient("td_...")
+	client := mailtd.New(os.Getenv("MAILTD_TOKEN"))
 	ctx := context.Background()
 
-	// Create a temporary email address (omitting @domain auto-assigns a system/Pro domain;
-	// pass nil opts to also auto-generate a random password returned in account.Password)
-	pw := "mypassword"
-	account, err := client.Accounts.Create(ctx, "alice", &mailtd.CreateOptions{
-		Password: &pw,
+	domains, err := client.ListAvailableDomains(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if len(domains) == 0 {
+		log.Fatal("No mailbox domains available")
+	}
+	password := os.Getenv("MAILTD_MAILBOX_PASSWORD")
+	if password == "" {
+		log.Fatal("Set MAILTD_MAILBOX_PASSWORD")
+	}
+	account, err := client.CreateAccount(ctx, mailtd.CreateAccountRequest{
+		Address:  fmt.Sprintf("inbox-%d@%s", time.Now().UnixMilli(), domains[0].Domain),
+		Password: password,
 	})
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("Created account: %s\n", account.Address)
-
-	// List messages
-	result, err := client.Messages.List(ctx, account.ID, nil)
+	fmt.Println("Send email to", account.Address)
+	fmt.Println("Mailbox ID", account.ID)
+	first, err := client.WaitForAccountEmail(ctx, account.ID, mailtd.AccountWaitOptions{
+		Timeout: time.Minute,
+	})
 	if err != nil {
 		log.Fatal(err)
 	}
-	for _, m := range result.Messages {
-		fmt.Printf("%s: %s\n", m.From, m.Subject)
+	if first == nil {
+		fmt.Println("No message arrived within 60 seconds")
+		return
+	}
+	msg, err := client.GetAccountMessage(ctx, account.ID, first.ID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(msg.Subject, msg.TextBody)
+}
+```
+
+If the wait expires, the mailbox still exists. Keep its ID and call `client.ListAccountMessages(ctx, account.ID, 1)` with that ID to check again. Rerunning the entire example creates another address.
+
+### Email Testing / Private Inboxes
+
+Signup creates your hosted domain automatically. Call `client.CatchAll.ListDomains(ctx)` with a personal token and select the domain marked `IsHostedSubdomain`. A scoped token lists domains in its bound workspace. Send a message to `alice@` followed by your actual domain. You can use this address immediately without creating a mailbox.
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	mailtd "github.com/mailtd/mailtd-go/v3"
+)
+
+func main() {
+	client := mailtd.New(os.Getenv("MAILTD_TOKEN"))
+	ctx := context.Background()
+
+	// "private" queries all active private domains (or pass an exact domain).
+	// "alice" is any recipient prefix before @ (e.g. alice@t-abc12345.qmq.me; use "*" for all inboxes).
+	page, err := client.CatchAll.WaitForEmail(ctx, "private", "alice", "30s", nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if len(page.Msgs) == 0 {
+		fmt.Println("No message arrived within 30 seconds")
+		return
+	}
+	latest := page.Msgs[0]
+	msg, err := client.CatchAll.GetMessage(ctx, latest.Domain, "", latest.ID, "")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(msg.Subject)
+	if msg.TextPlain != nil {
+		fmt.Println(*msg.TextPlain)
 	}
 }
 ```
 
-## Use Cases
+Any `*@<your-domain>` address works without pre-creating mailboxes. Call `client.CatchAll.ListMessages(ctx, "private", "alice", nil)` to fetch existing messages immediately without waiting.
 
-- **Automated testing** — Create temp mail addresses in CI/CD to test signup flows, OTP verification, and transactional emails
-- **Email verification testing** — Validate that your app sends the right emails with the right content
-- **QA environments** — Give each test run its own mailbox, then tear it down
+## Help and troubleshooting
 
-## Authentication
+Run `go doc github.com/mailtd/mailtd-go/v3.Client` from the example module to see the available client methods.
 
-API calls use a Free or Pro API Token (`td_...`), created at [mail.td/pro/tokens](https://mail.td/pro/tokens). Pass it when creating the client:
-
-```go
-client := mailtd.NewClient("td_...")
-```
-
-### Options
-
-```go
-// Custom base URL
-client := mailtd.NewClient("td_...", mailtd.WithBaseURL("https://custom.api.url"))
-
-// Custom HTTP client
-client := mailtd.NewClient("td_...", mailtd.WithHTTPClient(&http.Client{
-    Timeout: 30 * time.Second,
-}))
-```
-
-## Resources
-
-| Resource | Description |
-|----------|-------------|
-| `client.Accounts` | Create, get, delete accounts; reset password; list domains |
-| `client.Messages` | List, get, delete messages; attachments; mark as read |
-| `client.Domains` | Pro: manage custom domains |
-| `client.Webhooks` | Pro: manage webhooks |
-| `client.Tokens` | Pro: manage API tokens |
-| `client.Billing` | Pro: subscription management |
-| `client.User` | Pro: user profile, mail-auth (SPF/DKIM/DMARC) settings, and account management |
+- **Missing method** — Check which SDK version your project uses. The installation section explains how to run this checkout.
+- **401 or 403** — Verify the token and workspace. A scoped testing token cannot create a personal mailbox.
+- **No private mail** — Confirm that the recipient uses your active domain and the same local part as the example (`alice`). Check whether a DROP rule matched.
 
 ## Error Handling
 
-API errors are returned as `*mailtd.APIError`:
+Use `mailtd.AsAPIError` to inspect structured API error envelopes:
 
 ```go
-import "errors"
-
-_, err := client.Accounts.Get(ctx, "invalid-id")
-if err != nil {
-    var apiErr *mailtd.APIError
-    if errors.As(err, &apiErr) {
-        fmt.Printf("Status: %d, Code: %s, Message: %s\n", apiErr.Status, apiErr.Code, apiErr.Message)
-    }
+_, err := client.CatchAll.ListDomains(ctx)
+if apiErr, ok := mailtd.AsAPIError(err); ok {
+	fmt.Printf("HTTP %d (%s): %s [request_id=%s]\n",
+		apiErr.Status, apiErr.Code, apiErr.Message, apiErr.RequestID)
+} else if err != nil {
+	log.Fatal(err)
 }
 ```
 
-## Links
+## Personal mailbox operations
 
-- [Website](https://mail.td) — Temp mail & temporary email with REST API
-- [API Documentation](https://docs.mail.td) — Full API reference
-- [Node.js SDK](https://www.npmjs.com/package/mailtd) — `npm install mailtd`
-- [Python SDK](https://pypi.org/project/mailtd/) — `pip install mailtd`
-- [CLI](https://github.com/mailtd/mailtd-cli) — Command-line tool (`brew install mailtd/tap/mailtd`)
+`client.ListUserAccounts(ctx, cursor, query)` returns owned accounts and the next cursor. Pass empty strings for the first page. `client.WaitForAccountEmail(ctx, accountID, mailtd.AccountWaitOptions{Subject: "login", Sender: "example.org"})` polls page one for a case-insensitive match, including existing mail. It defaults to 30 seconds with a 1.5-second interval and returns `nil, nil` on expiry. Caller cancellation returns the context error.
+
+Use `GetAccountMessageSource(ctx, accountID, messageID)` and `DownloadAccountAttachment(ctx, accountID, messageID, index)` for bytes. `MarkAccountMessageRead(ctx, accountID, messageID)` marks one message read. `ClearAccountMessages(ctx, accountID)` deletes all messages in that mailbox.
+
+## Private SSE
+
+```go
+ctx, cancel := context.WithCancel(context.Background())
+defer cancel()
+err := client.CatchAll.StreamMessages(ctx, "private", "alice",
+    mailtd.StreamOptions{Backfill: true}, func(msg mailtd.StreamMessage) error {
+        fmt.Println(msg.ID, msg.Subject)
+        return nil
+    })
+```
+
+Pass an empty inbox for the entire domain. Cancel the context to interrupt reads or backoff. Callbacks run synchronously and may return an error to unsubscribe. Use a context deadline for a total time limit.
+
+SSE uses the client's Bearer header. Use a token bound to the target workspace. API tokens ignore `X-Tenant-Id`. Summaries include the message ID, domain ID, local part, sender, subject, raw size and optional tags. Fetch details by ID when needed.
+
+The subscription uses the client's retry budget (default 3 reconnects in total) for disconnects, server drain, HTTP 429 and 503. Authentication failures and stream errors such as `quota_exceeded` or `slow_consumer` terminate the subscription. In-stream API errors retain HTTP status 200. Check the error code. Exhaustion raises or returns an error.
+
+Optional backfill opens the new stream first, then reads the newest 50 inbox rows, oldest first within that page. This consumes read quota and can include earlier mail. The last 512 message IDs are deduplicated. Larger gaps require reconciliation through the paginated inbox API. Backfill is off by default.
+
+## Scoped credentials and injection
+
+Administrators can create `catchall_scoped` tokens in personal and team workspaces. Choose `read`, `write` or `admin`. Omitting scope retains the server default of `admin`. Never send scope with `personal_full`. Keep the returned one-time token secret.
+
+```go
+issued, err := client.Tokens.Create(ctx, mailtd.CreateTokenRequest{
+    Name: "CI reader", AccessMode: "catchall_scoped", Scope: "read",
+})
+```
+
+For `InjectEmail` and `InjectRawEmail`, check `result.Dropped` before using `result.ID`. DROP keeps status, domain and recipient. The absent ID decodes to an empty string and is omitted on JSON encoding.
+
+## Documentation
+
+Full API reference, webhook signing guide, and MCP integration docs: [https://mail.td/api](https://mail.td/api).
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
