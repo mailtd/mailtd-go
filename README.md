@@ -39,6 +39,50 @@ go mod tidy
 
 ## Quick Start
 
+### Create a random mailbox
+
+The generated password is six characters long and includes uppercase letters, lowercase letters and digits.
+
+Each call generates an address on a system domain and a new password. With no API token, the SDK computes proof of work locally. A personal API token skips this step. The SDK keeps the original client credentials unchanged and never switches to guest mode on an authentication error.
+
+Save this as `main.go` and run `go run .`. To create a mailbox under your personal account instead, replace `mailtd.New("")` with `mailtd.New(token)` using your personal API token.
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+    "log"
+
+    mailtd "github.com/mailtd/mailtd-go/v3"
+)
+
+func main() {
+    ctx := context.Background()
+    box, err := mailtd.New("").Quick(ctx)
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Println("Send a message to", box.Address)
+
+    inbox := mailtd.New(box.Token)
+    message, err := inbox.WaitForAccountEmail(ctx, box.ID, mailtd.AccountWaitOptions{})
+    if err != nil {
+        log.Fatal(err)
+    }
+    if message == nil {
+        fmt.Println("No message arrived within 30 seconds")
+        return
+    }
+    fmt.Println(message.Subject)
+}
+```
+
+Save `box.Password` and `box.Token` securely. The SDK omits them from ordinary formatted output and JSON serialization. Cancel the context to stop a pending proof or request.
+
+Only an explicit server challenge can trigger another creation attempt. The SDK waits at least one second between attempts, reuses the same address and password, and handles up to three difficulty increases. It does not repeat a failed POST on a network error or HTTP 429.
+
 ### Personal Mailboxes
 
 1. Sign in to [API Tokens](https://mail.td/pro/tokens) and select your personal workspace. Create a personal API token (`personal_full`) and copy its `td_` value.

@@ -1,7 +1,7 @@
 // Package mailtd provides the official Go SDK for the Mail.td API v2.
 //
 // It supports Email Testing / Private Inboxes (client.CatchAll), Personal
-// Mailboxes (CreateAccount, ListAccountMessages, GetAccountMessage), API
+// Mailboxes (Quick, CreateAccount, ListAccountMessages, GetAccountMessage), API
 // tokens (client.Tokens), and outbound webhooks (client.Webhooks) using only
 // the Go standard library.
 //
