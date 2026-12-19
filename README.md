@@ -5,6 +5,8 @@
 </p>
 
 <p align="center">
+  <a href="https://pkg.go.dev/github.com/mailtd/mailtd-go/v3"><img src="https://pkg.go.dev/badge/github.com/mailtd/mailtd-go/v3.svg" alt="Go Reference"></a>
+  <a href="https://github.com/mailtd/mailtd-go/releases"><img src="https://img.shields.io/github/v/tag/mailtd/mailtd-go?label=version" alt="Go Module Version"></a>
   <img src="https://img.shields.io/badge/Go-1.22%2B-007D9C" alt="Go 1.22+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4C9A2A" alt="MIT License"></a>
 </p>
