@@ -498,15 +498,12 @@ type BillingPlanUsage struct {
 }
 
 type BillingPlanResponse struct {
-	AccountTier           *string           `json:"account_tier,omitempty"`
-	WorkspacePlan         string            `json:"workspace_plan"`
-	WorkspaceRole         *string           `json:"workspace_role,omitempty"`
-	CatchAllProvisioned   bool              `json:"catchall_provisioned"`
-	PlusStatus            *string           `json:"plus_status,omitempty"`
-	PlusPaidUntil         *string           `json:"plus_paid_until,omitempty"`
-	PlusCancelAtPeriodEnd bool              `json:"plus_cancel_at_period_end"`
-	Limits                BillingPlanLimits `json:"limits"`
-	Usage                 *BillingPlanUsage `json:"usage,omitempty"`
+	AccountTier         *string           `json:"account_tier,omitempty"`
+	WorkspacePlan       string            `json:"workspace_plan"`
+	WorkspaceRole       *string           `json:"workspace_role,omitempty"`
+	CatchAllProvisioned bool              `json:"catchall_provisioned"`
+	Limits              BillingPlanLimits `json:"limits"`
+	Usage               *BillingPlanUsage `json:"usage,omitempty"`
 }
 
 type DailyStatPoint struct {

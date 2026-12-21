@@ -18,7 +18,7 @@ const (
 	// DefaultBaseURL is the default Mail.td API v2 base URL.
 	DefaultBaseURL = "https://api.mail.td/api/v2"
 	// DefaultUserAgent is the default User-Agent header sent by the Go SDK.
-	DefaultUserAgent = "mailtd-go/3.1.0"
+	DefaultUserAgent = "mailtd-go/3.1.1"
 	// DefaultTimeout is the default per-request timeout applied to API requests.
 	DefaultTimeout = 30 * time.Second
 )

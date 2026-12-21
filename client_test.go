@@ -137,8 +137,8 @@ func TestContextCanceledDuringRetryAndAPIErrorEnvelope(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v2/domains" && r.Method == http.MethodPost {
 			writeJSON(w, http.StatusPaymentRequired, map[string]any{
-				"error":      "plus_required",
-				"message":    "Plus required",
+				"error":      "pro_required",
+				"message":    "Pro required",
 				"request_id": "req-402",
 				"details":    map[string]any{"plan": "free_trial"},
 			})
@@ -160,7 +160,7 @@ func TestContextCanceledDuringRetryAndAPIErrorEnvelope(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected *APIError, got %T: %v", err, err)
 	}
-	if apiErr.Status != http.StatusPaymentRequired || apiErr.Code != "plus_required" || apiErr.RequestID != "req-402" {
+	if apiErr.Status != http.StatusPaymentRequired || apiErr.Code != "pro_required" || apiErr.RequestID != "req-402" {
 		t.Fatalf("unexpected APIError: %#v", apiErr)
 	}
 	if !strings.Contains(string(apiErr.Details), "free_trial") {
@@ -491,7 +491,7 @@ func TestAllPrivateCatchAllAndTrack1Endpoints(t *testing.T) {
 
 		// Team, Billing, Stats, Load Test
 		case "GET /api/v2/teams":
-			writeJSON(w, http.StatusOK, TeamsResponse{ActiveTeams: []TeamWorkspaceSummary{{TenantID: 1, PlanID: "plus", Role: "owner", IsPersonal: true}}})
+			writeJSON(w, http.StatusOK, TeamsResponse{ActiveTeams: []TeamWorkspaceSummary{{TenantID: 1, PlanID: "pro", Role: "owner", IsPersonal: true}}})
 		case "GET /api/v2/team/members":
 			writeJSON(w, http.StatusOK, TeamMembersListResponse{Members: []TeamMember{memDTO}})
 		case "POST /api/v2/team/members":
@@ -503,8 +503,8 @@ func TestAllPrivateCatchAllAndTrack1Endpoints(t *testing.T) {
 		case "DELETE /api/v2/team/members/" + memID:
 			w.WriteHeader(http.StatusNoContent)
 		case "GET /api/v2/billing/plan":
-			tier := "plus"
-			writeJSON(w, http.StatusOK, BillingPlanResponse{AccountTier: &tier, WorkspacePlan: "plus", CatchAllProvisioned: true, Limits: BillingPlanLimits{MaxCustomDomains: 100, MaxSeats: 10}})
+			tier := "pro"
+			writeJSON(w, http.StatusOK, BillingPlanResponse{AccountTier: &tier, WorkspacePlan: "pro", CatchAllProvisioned: true, Limits: BillingPlanLimits{MaxCustomDomains: 100, MaxSeats: 10}})
 		case "GET /api/v2/team/stats":
 			writeJSON(w, http.StatusOK, TeamStatsResponse{Days: 14, Stats: []DailyStatPoint{{Date: "2026-12-12", ReceivedCount: 42, WebhookDeliveriesOK: 5, WebhookDeliveriesErr: 2}}})
 		case "POST /api/v2/domains/" + dom + "/load-test/start":
@@ -747,7 +747,7 @@ func TestAllPrivateCatchAllAndTrack1Endpoints(t *testing.T) {
 	if err := c.CatchAll.RemoveMember(ctx, memID); err != nil {
 		t.Fatalf("RemoveMember: %v", err)
 	}
-	if plan, err := c.CatchAll.GetBillingPlan(ctx); err != nil || plan.WorkspacePlan != "plus" {
+	if plan, err := c.CatchAll.GetBillingPlan(ctx); err != nil || plan.WorkspacePlan != "pro" {
 		t.Fatalf("GetBillingPlan: %v %v", plan, err)
 	}
 	if stats, err := c.CatchAll.GetTeamStats(ctx, 14); err != nil || stats.Days != 14 || len(stats.Stats) != 1 || stats.Stats[0].WebhookDeliveriesErr != 2 {
